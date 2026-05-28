@@ -45,10 +45,34 @@ class RepairOrderRead(BaseModel):
 
 
 class RepairOrderListResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "total": 2,
+                "items": [
+                    {
+                        "id": 1,
+                        "external_id": "SW-RO-1001",
+                        "shopware_status": "Needs Estimate",
+                        "status": "needs_estimate",
+                        "customer_name": "Jane Smith",
+                        "technician_findings": [],
+                    }
+                ],
+            }
+        }
+    )
+
     items: list[RepairOrderRead]
     total: int
 
 
 class RepairOrderSyncResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"synced_count": 2, "repair_order_ids": [1, 2]}
+        }
+    )
+
     synced_count: int
     repair_order_ids: list[int]

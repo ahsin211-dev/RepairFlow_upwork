@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,15 +15,23 @@ class AuditLogRead(BaseModel):
     id: int
     repair_order_id: int | None
     estimate_id: int | None
-    actor_type: str
+    actor_type: str = Field(description="e.g. system, ai, advisor")
     actor_id: str | None
-    event_type: str
+    event_type: str = Field(description="e.g. estimate_generated, estimate_approved")
     payload_before: str | None
     payload_after: str | None
     created_at: str
 
 
-@router.get("/{ro_id}", response_model=list[AuditLogRead])
+@router.get(
+    "/{ro_id}",
+    response_model=list[AuditLogRead],
+    summary="List audit logs for repair order",
+    description=(
+        "Returns chronological audit events for a repair order: ingestion, "
+        "AI generation, and advisor approve/reject/edit actions."
+    ),
+)
 def list_audit_logs_for_ro(ro_id: int, db: Session = Depends(get_db)) -> list[AuditLogRead]:
     stmt = (
         select(AuditLog)

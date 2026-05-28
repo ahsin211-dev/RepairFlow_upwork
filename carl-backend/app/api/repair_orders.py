@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -22,7 +22,16 @@ def _load_options():
     ]
 
 
-@router.post("/sync", response_model=RepairOrderSyncResponse)
+@router.post(
+    "/sync",
+    response_model=RepairOrderSyncResponse,
+    summary="Sync repair orders from Shop-Ware",
+    description=(
+        "Fetches repair orders with status **Needs Estimate** from the Shop-Ware API "
+        "and upserts them into PostgreSQL (vehicle, customer, technician findings). "
+        "Uses mock payloads when `SHOPWARE_API_KEY` is not set."
+    ),
+)
 async def sync_from_shopware(db: Session = Depends(get_db)) -> RepairOrderSyncResponse:
     client = ShopwareClient()
     payloads = await client.fetch_repair_orders_needing_estimate()
@@ -33,10 +42,15 @@ async def sync_from_shopware(db: Session = Depends(get_db)) -> RepairOrderSyncRe
     )
 
 
-@router.get("", response_model=RepairOrderListResponse)
+@router.get(
+    "",
+    response_model=RepairOrderListResponse,
+    summary="List repair orders",
+    description="Paginated list of ingested repair orders, newest first.",
+)
 def list_repair_orders(
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0, description="Number of records to skip"),
+    limit: int = Query(50, ge=1, le=200, description="Max records to return"),
     db: Session = Depends(get_db),
 ) -> RepairOrderListResponse:
     total = db.scalar(select(func.count()).select_from(RepairOrder)) or 0
@@ -54,7 +68,13 @@ def list_repair_orders(
     )
 
 
-@router.get("/{ro_id}", response_model=RepairOrderRead)
+@router.get(
+    "/{ro_id}",
+    response_model=RepairOrderRead,
+    summary="Get repair order by ID",
+    description="Returns a single repair order with vehicle and technician findings.",
+    responses={404: {"description": "Repair order not found"}},
+)
 def get_repair_order(ro_id: int, db: Session = Depends(get_db)) -> RepairOrderRead:
     ro = db.scalar(
         select(RepairOrder).where(RepairOrder.id == ro_id).options(*_load_options())

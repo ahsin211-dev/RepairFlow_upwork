@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -37,7 +37,18 @@ def _get_estimate(db: Session, estimate_id: int) -> DraftEstimate:
     return estimate
 
 
-@router.post("/generate/{ro_id}", response_model=EstimateGenerateResponse)
+@router.post(
+    "/generate/{ro_id}",
+    response_model=EstimateGenerateResponse,
+    summary="Generate draft estimate",
+    description=(
+        "Runs historical job matching, calls OpenAI (or mock) to build line items, "
+        "scores confidence, and routes to advisor review. Writes an audit log entry."
+    ),
+    responses={
+        404: {"description": "Repair order not found"},
+    },
+)
 async def generate_estimate(
     ro_id: int, db: Session = Depends(get_db)
 ) -> EstimateGenerateResponse:
@@ -66,16 +77,28 @@ async def generate_estimate(
     )
 
 
-@router.get("/{estimate_id}", response_model=EstimateRead)
+@router.get(
+    "/{estimate_id}",
+    response_model=EstimateRead,
+    summary="Get estimate by ID",
+    description="Returns draft estimate with line items, confidence, and escalation reason.",
+    responses={404: {"description": "Estimate not found"}},
+)
 def get_estimate(estimate_id: int, db: Session = Depends(get_db)) -> EstimateRead:
     estimate = _get_estimate(db, estimate_id)
     return EstimateRead.model_validate(estimate)
 
 
-@router.post("/{estimate_id}/approve", response_model=EstimateRead)
+@router.post(
+    "/{estimate_id}/approve",
+    response_model=EstimateRead,
+    summary="Advisor approve estimate",
+    description="Marks estimate and repair order as approved. Records advisor review and audit log.",
+    responses={404: {"description": "Estimate not found"}},
+)
 def approve_estimate(
     estimate_id: int,
-    reviewer_id: int | None = None,
+    reviewer_id: int | None = Query(None, description="Internal user ID of approving advisor"),
     db: Session = Depends(get_db),
 ) -> EstimateRead:
     estimate = _get_estimate(db, estimate_id)
@@ -109,7 +132,13 @@ def approve_estimate(
     return EstimateRead.model_validate(estimate)
 
 
-@router.post("/{estimate_id}/reject", response_model=EstimateRead)
+@router.post(
+    "/{estimate_id}/reject",
+    response_model=EstimateRead,
+    summary="Advisor reject estimate",
+    description="Marks estimate and repair order as rejected with optional notes.",
+    responses={404: {"description": "Estimate not found"}},
+)
 def reject_estimate(
     estimate_id: int,
     body: EstimateRejectRequest,
@@ -147,7 +176,16 @@ def reject_estimate(
     return EstimateRead.model_validate(estimate)
 
 
-@router.post("/{estimate_id}/edit", response_model=EstimateRead)
+@router.post(
+    "/{estimate_id}/edit",
+    response_model=EstimateRead,
+    summary="Advisor edit estimate",
+    description=(
+        "Replaces line items with advisor-edited values, recalculates totals, "
+        "and logs before/after payloads to the audit trail."
+    ),
+    responses={404: {"description": "Estimate not found"}},
+)
 def edit_estimate(
     estimate_id: int,
     body: EstimateEditRequest,
